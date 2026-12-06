@@ -113,6 +113,32 @@ input{flex:1 1 180px;min-height:44px;font:16px Nunito,sans-serif;padding:0 14px;
   </div>
 
 <style>
+.draw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:min(100%,260px);padding:14px;background:#111;border-radius:18px;touch-action:manipulation}
+.draw button{aspect-ratio:1;border:0;border-radius:6px;background:#3a1a1a;padding:0}
+.draw button.on{background:var(--led);box-shadow:0 0 10px 1px rgba(255,45,45,.5)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.sub{font:600 16px Fredoka,sans-serif;margin:16px 0 8px;color:var(--mute)}
+.prog{min-height:44px;padding:8px;border-radius:14px;background:var(--bg);align-items:center}
+.prog:empty::before{content:"Tap steps above to build a program";color:var(--mute);font-size:14px;padding:0 6px}
+.prog .chip{background:var(--shell)}
+</style>
+  <div class="row">
+    <section class="card">
+      <h2>Draw a face</h2>
+      <div class="draw" id="draw" aria-label="Face drawing grid"></div>
+      <div class="acts"><button class="cbtn ghost" id="drawclr" type="button">Clear</button></div>
+    </section>
+    <section class="card">
+      <h2>Program him</h2>
+      <div class="chips" id="steps"></div>
+      <div class="chips prog" id="prog" aria-label="Your program"></div>
+      <div class="acts"><button class="cbtn" id="progrun" type="button">Play</button><button class="cbtn ghost" id="progstop" type="button">Stop</button><button class="cbtn ghost" id="progclr" type="button">Clear</button></div>
+      <p class="sub">Dances</p>
+      <div class="chips" id="dances"></div>
+    </section>
+  </div>
+
+<style>
 .talk{margin-top:clamp(16px,3vw,28px)}
 .talk textarea{width:100%;min-height:76px;font:16px Nunito,sans-serif;padding:12px 14px;border-radius:14px;border:2px solid color-mix(in srgb,var(--ink) 15%,transparent);background:var(--bg);color:var(--ink);resize:vertical;-webkit-user-select:text;user-select:text}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
@@ -308,8 +334,44 @@ async function connect(all){
 $('allbtn').addEventListener('click',()=>connect(true));
 $('cbtn').addEventListener('click',()=>{if(tx&&dev?.gatt?.connected){dev.gatt.disconnect()}else connect(false)});
 
+// ---- draw a face (sent in the Kosmos format: C + one two-digit number per row) ----
+const dr=$('draw');dr.innerHTML='<button type="button"></button>'.repeat(25);
+[...dr.children].forEach((b,i)=>b.setAttribute('aria-label','Row '+(Math.floor(i/5)+1)+', light '+(i%5+1)));
+const drawOn=i=>dr.children[i].classList.contains('on');
+const drawCode=()=>{let c='C';for(let y=0;y<5;y++){let v=0;for(let x=0;x<5;x++)if(drawOn(y*5+x))v+=1<<x;c+=String(v).padStart(2,'0')}return c};
+const drawSend=()=>{show([...dr.children].map((b,i)=>drawOn(i)?'#':'.').join(''),'Your drawing');send(drawCode())};
+dr.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;b.classList.toggle('on');drawSend()});
+$('drawclr').addEventListener('click',()=>{[...dr.children].forEach(b=>b.classList.remove('on'));drawSend()});
+
+// ---- programs and dances: a list of steps the page plays one after another ----
+const STEPS={fwd:['Forward','A1',1000],back:['Back','A7',1000],left:['Left','A3',700],right:['Right','A5',700],wait:['Wait',null,600],happy:['Happy','C01',500],love:['Love','C08',500],wow:['Wow','C06',500],silly:['Silly','C07',500]};
+const DANCES={Wiggle:['left','right','left','right','happy'],Spin:['wow','right','right','right','left','left','left','happy'],March:['fwd','back','fwd','back','silly','happy']};
+let prog=[],runId=0;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const stopSeq=()=>{runId++};
+async function runSeq(list){
+  const id=++runId;
+  for(const k of list){
+    const [l,c,ms]=STEPS[k];
+    if(c){const F=FACES.find(f=>f.c===c);show(F?F.p:ICON[c],l);send(c)}
+    await sleep(ms);
+    if(id!==runId)return;
+    if(c&&c[0]==='A')send('A4');
+  }
+  show(FACES[0].p,'Finished');
+}
+const drawProg=()=>{$('prog').innerHTML=prog.map((k,i)=>`<button class="chip" type="button" data-i="${i}" title="Remove this step">${i+1}. ${STEPS[k][0]}</button>`).join('')};
+$('steps').innerHTML=Object.keys(STEPS).map(k=>`<button class="chip" type="button" data-k="${k}">${STEPS[k][0]}</button>`).join('');
+$('dances').innerHTML=Object.keys(DANCES).map(k=>`<button class="chip" type="button" data-d="${k}">${k}</button>`).join('');
+$('steps').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b||prog.length>=30)return;prog.push(b.dataset.k);drawProg()});
+$('prog').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;prog.splice(+b.dataset.i,1);drawProg()});
+$('progrun').addEventListener('click',()=>{if(prog.length)runSeq(prog.slice())});
+$('progstop').addEventListener('click',()=>{stopSeq();show(ICON.A4,'Stopped');send('A4')});
+$('progclr').addEventListener('click',()=>{stopSeq();prog=[];drawProg()});
+$('dances').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)runSeq(DANCES[b.dataset.d])});
+
 // press & hold
-const press=i=>{const b=PAD[i];held=i;$('pad').children[i].classList.add('down');show(ICON[b.c],b.l);send(b.c)};
+const press=i=>{const b=PAD[i];stopSeq();held=i;$('pad').children[i].classList.add('down');show(ICON[b.c],b.l);send(b.c)};
 const release=i=>{if(held!==i)return;held=null;$('pad').children[i].classList.remove('down');if(PAD[i].c!=='A4'){show(ICON.A4,'Stopped');send('A4')}};
 $('pad').addEventListener('pointerdown',e=>{const k=e.target.closest('.k');if(!k)return;e.preventDefault();k.setPointerCapture?.(e.pointerId);press(+k.dataset.i)});
 ['pointerup','pointercancel','lostpointercapture'].forEach(t=>$('pad').addEventListener(t,e=>{const k=e.target.closest('.k');if(k)release(+k.dataset.i)}));
