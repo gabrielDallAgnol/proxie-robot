@@ -41,7 +41,7 @@
  *   S <irL> <irR> <sound> <ax> <ay> <az> <temp>
  *   M <mode>           P <pin> <value>
  */
-const VERSION = 1
+const VERSION = 2
 
 const FACE_HAPPY = ".....,.#.#.,.....,#...#,.###."
 const FACE_SAD = ".....,.#.#.,.....,.###.,#...#"
@@ -79,6 +79,7 @@ let irL = false
 let irR = false
 let reportMs = 0
 let lastReport = 0
+let lastSerial = 0
 let gen = 0
 let queue: string[] = []
 let outbox: string[] = []
@@ -644,6 +645,9 @@ basic.forever(function () {
     const now = input.runningTime()
     if (motorDeadline != 0 && now > motorDeadline) motorsOff()
     irLv = irRead(true)
+    // The receivers still glow for a moment after a pulse: reading the other
+    // eye straight away gives it a false baseline, so wait before the second.
+    basic.pause(10)
     irRv = irRead(false)
     const l = irLv > irThreshold
     const r = irRv > irThreshold
@@ -655,6 +659,11 @@ basic.forever(function () {
     if (reportMs > 0 && now - lastReport >= reportMs) {
         lastReport = now
         say(status())
+    }
+    // the same readings on the USB cable, for checking him from a computer
+    if (now - lastSerial >= 1000) {
+        lastSerial = now
+        serial.writeLine(status())
     }
     basic.pause(60)
 })
