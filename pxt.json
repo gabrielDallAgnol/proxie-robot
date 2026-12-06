@@ -1,0 +1,31 @@
+{
+    "name": "proxi-os",
+    "version": "1.0.0",
+    "description": "Proxi OS: one-time firmware for the KOSMOS Proxi robot (micro:bit V2). Everything is controlled from the web remote over Bluetooth.",
+    "dependencies": {
+        "core": "*",
+        "bluetooth": "*",
+        "microphone": "*"
+    },
+    "files": [
+        "main.ts",
+        "README.md"
+    ],
+    "supportedTargets": [
+        "microbit"
+    ],
+    "preferredEditor": "tsprj",
+    "yotta": {
+        "config": {
+            "microbit-dal": {
+                "bluetooth": {
+                    "open": 1,
+                    "whitelist": 0
+                }
+            }
+        }
+    },
+    "disablesVariants": [
+        "mbdal"
+    ]
+}
