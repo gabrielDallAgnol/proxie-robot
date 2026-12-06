@@ -33,6 +33,7 @@
  *   on <event> <cmds>  when <event> happens run <cmds> (separated by ;)
  *   off <event|*>      forget those rules
  *   pw/pr/pa/pp        raw pin write / read / analog read / PWM
+ *   The same lines work over the USB serial cable (115200 baud).
  *   Several commands on one line, separated by ";", run one after another.
  *
  * Lines Proxi sends:
@@ -41,7 +42,7 @@
  *   S <irL> <irR> <sound> <ax> <ay> <az> <temp>
  *   M <mode>           P <pin> <value>
  */
-const VERSION = 2
+const VERSION = 3
 
 const FACE_HAPPY = ".....,.#.#.,.....,#...#,.###."
 const FACE_SAD = ".....,.#.#.,.....,.###.,#...#"
@@ -199,7 +200,8 @@ function drawFace10(data: string) {
 
 // ---------- talking back ----------
 function say(line: string) {
-    if (connected && talk && outbox.length < 12) outbox.push(line)
+    // goes to the USB cable always, and to the remote once it said hello
+    if (outbox.length < 12) outbox.push(line)
 }
 
 function status(): string {
@@ -597,6 +599,12 @@ bluetooth.onUartDataReceived(serial.delimiters(Delimiters.NewLine), function () 
     handle(bluetooth.uartReadUntil(serial.delimiters(Delimiters.NewLine)))
 })
 
+// the same commands also work over the USB cable, for testing from a computer
+serial.setRxBufferSize(80)
+serial.onDataReceived(serial.delimiters(Delimiters.NewLine), function () {
+    handle(serial.readUntil(serial.delimiters(Delimiters.NewLine)))
+})
+
 input.onButtonPressed(Button.A, function () {
     fire("a")
 })
@@ -634,6 +642,7 @@ control.inBackground(function () {
     while (true) {
         if (outbox.length > 0) {
             const line = outbox.shift()
+            serial.writeLine(line)
             if (connected && talk) bluetooth.uartWriteLine(line)
         } else {
             basic.pause(20)
